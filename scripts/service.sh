@@ -1,0 +1,1 @@
+./scripts/backend.sh & ./scripts/frontend.sh
