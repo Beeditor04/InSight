@@ -6,6 +6,7 @@ import TTSPage from "./TTS.jsx";
 import VoiceAgentPage from "./VoiceAgentPage.jsx";
 import DetectedSpeechPage from "./DetectedSpeechPage.jsx";
 import VoiceAgentVideoPage from "./VoiceAgentVideoPage.jsx";
+import AssignPage from "./AssignPage.jsx";
 
 import SideBar from "./components/SideBar.jsx";
 import "./styles/App.css";
@@ -25,6 +26,7 @@ function App() {
             <Route path="/voice-agent" element={<VoiceAgentPage />} />
             <Route path="/voice-agent-video" element={<VoiceAgentVideoPage />} />
             <Route path="/detected-speech" element={<DetectedSpeechPage />} />
+            <Route path="/assign" element={<AssignPage />} />
           </Routes>
         </div>
       </div>

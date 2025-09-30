@@ -1,0 +1,4 @@
+# Build database
+```bash
+python services/database_builder.py --data_dir database
+```

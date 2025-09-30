@@ -39,7 +39,7 @@ def detect_and_track(img_bytes,
                      detector_backend=DETECTION_BACKEND):
     img_array = np.frombuffer(img_bytes, np.uint8)
     img = cv2.imdecode(img_array, cv2.IMREAD_COLOR)
-
+    img_size = img.shape
     res = []
     detections = []
 
@@ -96,11 +96,24 @@ def detect_and_track(img_bytes,
                 meta["last_ts"] = now
                 track_identity_meta[track_id] = meta
 
+            # --- Direction logic ---
+            img_w = img.shape[1]
+            bbox_center_x = x1 + w / 2
+            percent = (bbox_center_x / img_w) * 100
+            if percent < 40:
+                direction = "left"
+            elif percent > 60:
+                direction = "right"
+            else:
+                direction = "middle"
+            # -----------------------
+
             res.append({
                 "bbox": [int(x1), int(y1), int(w), int(h)],
                 "score": float(conf),
                 "id": track_id,
-                "identity": identity
+                "identity": identity,
+                "direction": direction 
             })
     else:
         res = []

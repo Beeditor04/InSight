@@ -1,5 +1,8 @@
 import { useRef, useState, useEffect } from "react";
 import { localAxios, ipAxios, cloudAxios } from "../api/axios";
+
+import Shortcut from "./components/Shortcut.jsx";
+
 const axios = [localAxios, ipAxios, cloudAxios][0]; // Change index to switch backend
 
 function CameraPage() {
@@ -7,11 +10,11 @@ function CameraPage() {
   const canvasRef = useRef(null);
   const [streaming, setStreaming] = useState(false);
   const [boxes, setBoxes] = useState([]);
-  const [canvasDims, setCanvasDims] = useState({ width: 300, height: 225 });
+  const [canvasDims, setCanvasDims] = useState({ width: 640, height: 360 });
+  const [showContent, setShowContent] = useState(false);
 
   const lastSentRef = useRef(0);
   const processingRef = useRef(false);
-  const spokenIdsRef = useRef(new Set()); // Track spoken IDs
 
   const seenNamesRef = useRef(new Set());
   const goneNamesRef = useRef(new Set());
@@ -21,16 +24,39 @@ function CameraPage() {
   const BUFFER_FRAMES = 30; // Number of frames to wait before TTS
 
 
-  // Start camera
-  const startCamera = async () => {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-    videoRef.current.srcObject = stream;
-    setStreaming(true);
-  };
+  // auto open camera
+  useEffect(() => {
+    const startCamera = async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+        setStreaming(true);
+      } catch (err) {
+        console.error("Camera error:", err);
+      }
+    };
+    startCamera();
+    // Optionally clean up camera on unmount
+    return () => {
+      if (videoRef.current && videoRef.current.srcObject) {
+        videoRef.current.srcObject.getTracks().forEach(track => track.stop());
+      }
+    };
+  }, [showContent]);
 
+  // auto alert page 
+  useEffect(() => {
+    const audio = new Audio("/passive_detection_on.wav");
+    audio.play().catch(() => {});
+    const timer = setTimeout(() => setShowContent(true), 1500); // 1 second delay
+    return () => clearTimeout(timer);
+  }, []);
+  
   // Send frame to /detect and update boxes
   const sendFrame = async () => {
-    if (processingRef.current) return; // Don't send if previous frame i  s still processing
+    if (processingRef.current) return;
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (!video || video.readyState !== 4) return;
@@ -38,7 +64,13 @@ function CameraPage() {
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     setCanvasDims({ width: video.videoWidth, height: video.videoHeight });
-    canvas.getContext("2d").drawImage(video, 0, 0);
+
+    const ctx = canvas.getContext("2d");
+    ctx.save();
+    ctx.translate(canvas.width, 0);
+    ctx.scale(-1, 1); // Mirror horizontally
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    ctx.restore();
 
     processingRef.current = true;
     canvas.toBlob(async (blob) => {
@@ -55,7 +87,6 @@ function CameraPage() {
         const res = await axios.post("/detect", formData, {
           headers: { "Content-Type": "multipart/form-data" },
         });
-        
         setBoxes(res.data.faces);
       } catch (error) {
         console.log("Error:", error);
@@ -160,15 +191,6 @@ function CameraPage() {
     });
 
     console.log("Spoken Names Buffer:", spokenNamesBuffer.current);
-    // Reset buffer for names that are not present
-    // Object.keys(spokenNamesBuffer.current).forEach(name => {
-    //   if (!currentNames.includes(name)) {
-    //     spokenNamesBuffer.current[name] += 1;
-    //     if (spokenNamesBuffer.current[name] > BUFFER_FRAMES) {
-    //       spokenNamesBuffer.current[name] = 0; // Allow TTS again when name reappears
-    //     }
-    //   }
-    // });
 
     boxes.forEach((box) => {
       const [x, y, w, h] = box.bbox;
@@ -185,12 +207,20 @@ function CameraPage() {
     });
   }, [boxes, canvasDims]);
 
+  if (!showContent) {
+    return null; // Or a loading spinner/message
+  }
+
   return (
     <div>
       <h2>Passive Face Detection</h2>
-      <button onClick={startCamera} disabled={streaming}>Open Camera</button>
+      <Shortcut />
       <div style={{ position: "relative", display: "inline-block" }}>
-        <video ref={videoRef} autoPlay style={{ width: "300px" }} />
+        <video
+          ref={videoRef}
+          autoPlay
+          style={{ width: "300px", transform: "scaleX(-1)" }} // flip UI horizontally
+        />        
         <canvas
           ref={canvasRef}
           width={canvasDims.width}

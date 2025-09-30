@@ -10,9 +10,21 @@ import numpy as np
 import cv2
 import joblib
 from deepface import DeepFace
+from pathlib import Path
 
-db_path = 'database/face_database.joblib'
-db = joblib.load(db_path)
+# Resolve DB path relative to this file (backend/services/.. -> backend/)
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_DB_PATH = BACKEND_ROOT / "database" / "face_database.joblib"
+ENV_DB_PATH = os.getenv("FACE_DB_PATH")  # optional override
+DB_PATH = Path(ENV_DB_PATH) if ENV_DB_PATH else DEFAULT_DB_PATH
+
+if not DB_PATH.exists():
+    raise FileNotFoundError(
+        f"Face DB not found at {DB_PATH}. "
+        "Set FACE_DB_PATH env var or run services/database_builder.py to create it."
+    )
+
+db = joblib.load(str(DB_PATH))
 db_embs = db['embeddings']
 db_labels = db['labels']
 

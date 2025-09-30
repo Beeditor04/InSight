@@ -30,3 +30,4 @@ dist/
 coverage/
 .vscode/
 bug-occur.md
+*.joblib

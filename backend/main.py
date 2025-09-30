@@ -136,8 +136,11 @@ from services.agent.utils import decode_webm_opus_to_wav
 from services.agent.vad import is_speech
 from services.agent.stt import transcribe_audio
 from services.agent.tts import synthesize_tts
+from services.agent.google_genai import LLMAgent
+from llama_index.core.workflow import Context
 from services.agent.google_genai import ask_gemini
 from llama_index.core.llms import ChatMessage, TextBlock, ImageBlock
+from llama_index.core.memory import Memory
 
 SILENCE_FRAMES = 1
 TEMP_IMAGE_DIR = "temp_images"
@@ -146,6 +149,10 @@ TEMP_IMAGE_DIR = "temp_images"
 async def conversation_ws(websocket: WebSocket):
     await websocket.accept()
     print("connection open")
+
+    # add context
+    ctx = Context(LLMAgent)
+    memory = Memory.from_defaults(session_id=f"session_{os.urandom(4).hex()}", token_limit=2048)
 
     header_chunk = None
     utterance_chunks = []
@@ -241,15 +248,19 @@ async def conversation_ws(websocket: WebSocket):
                                 pass
                             continue
 
-                    # 3) Build multimodal message (wait for file to appear)
+                    # 3) Build agent message (wait for file to appear)
                     blocks = [TextBlock(text=text)]
                     if image_id:
+                        img_msg = "Received image path:"
                         temp_path = os.path.join(TEMP_IMAGE_DIR, f"{image_id}.jpg")
-                        for _ in range(20):  # wait up to ~2s
+                        print("HERE:!!", temp_path)
+                        for _ in range(10):  # wait up to ~1s
                             if os.path.exists(temp_path):
                                 break
                             await asyncio.sleep(0.1)
                         if os.path.exists(temp_path):
+                            img_msg += f" {temp_path}"
+                            blocks.append(TextBlock(text=temp_path))
                             blocks.append(ImageBlock(path=temp_path))
                         else:
                             await websocket.send_json({"error": "Image not found on server"})
@@ -260,9 +271,7 @@ async def conversation_ws(websocket: WebSocket):
 
                     # 4) Agent
                     try:
-                        answer = await ask_gemini(msg)
-                        if isinstance(answer, str) and answer.lower().startswith("assistant:"):
-                            answer = answer[len("assistant:"):].strip()
+                        answer = await ask_gemini(msg, ctx=ctx, memory=memory)
                         await websocket.send_json({"answer": str(answer)})
                     except Exception as e:
                         await websocket.send_json({"error": f"Gemini error: {str(e)}"})
@@ -273,6 +282,8 @@ async def conversation_ws(websocket: WebSocket):
 
                     # 5) TTS
                     try:
+                        answer = str(answer)
+                        answer = answer[len("assistant:"):].strip()
                         audio_bytes = synthesize_tts(str(answer))
                         await websocket.send_json({"audio": audio_bytes.hex()})
                     except Exception as e:
@@ -288,3 +299,36 @@ async def conversation_ws(websocket: WebSocket):
         print(f"WebSocket outer error: {e}")
     finally:
         print("connection closed")
+
+
+##===============WARM UP 
+import numpy as np
+import cv2
+from deepface import DeepFace
+
+def warmup_deepface():
+    # Create a dummy image (RGB, 224x224)
+    dummy_img = np.zeros((224, 224, 3), dtype=np.uint8)
+    # Save to temp file
+    dummy_path = "temp_images/deepface_warmup.jpg"
+    cv2.imwrite(dummy_path, dummy_img)
+    try:
+        DeepFace.analyze(dummy_img, actions=['emotion'], enforce_detection=False)
+        print("[DeepFace] Warmup complete.")
+    except Exception as e:
+        print(f"[DeepFace] Warmup error: {e}")
+
+from services.face_detection import detect_and_track
+
+def warmup_detection():
+    try:
+        import numpy as np, cv2
+        dummy = np.zeros((480, 640, 3), dtype=np.uint8)
+        _, buf = cv2.imencode(".jpg", dummy)
+        detect_and_track(buf.tobytes(), threshold=0.5)
+        print("[Detection] Warmup complete.")
+    except Exception as e:
+        print(f"[Detection] Warmup error: {e}")
+
+warmup_detection()
+warmup_deepface()
